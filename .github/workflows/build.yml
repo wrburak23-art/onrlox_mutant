@@ -1,0 +1,78 @@
+name: Build Mod
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 8
+      - name: Zip ac
+        run: unzip -o ./*.zip
+      - name: build.gradle duzelt
+        run: |
+          cat > build.gradle <<'EOF'
+          buildscript {
+              repositories {
+                  mavenCentral()
+                  maven { url = "https://files.minecraftforge.net/maven" }
+                  maven { url = "https://repo.spongepowered.org/repository/maven-public/" }
+              }
+              dependencies {
+                  classpath 'net.minecraftforge.gradle:ForgeGradle:2.3-SNAPSHOT'
+                  classpath 'org.spongepowered:mixingradle:0.6-SNAPSHOT'
+              }
+          }
+          apply plugin: 'net.minecraftforge.gradle.forge'
+          apply plugin: 'org.spongepowered.mixin'
+          repositories {
+              maven { url = "https://repo.spongepowered.org/repository/maven-public/" }
+          }
+          dependencies {
+              compile('org.spongepowered:mixin:0.8.5-SNAPSHOT') { transitive = false }
+              annotationProcessor 'org.spongepowered:mixin:0.8.5-SNAPSHOT:processor'
+          }
+          mixin {
+              add sourceSets.main, "mixins.onrlox_mutant.refmap.json"
+          }
+          version = "1.0"
+          group = "onrlox"
+          archivesBaseName = "onrlox_mutant"
+          sourceCompatibility = targetCompatibility = '1.8'
+          minecraft {
+              version = "1.12.2-14.23.5.2860"
+              runDir = "run"
+              mappings = "stable_39"
+          }
+          processResources {
+              inputs.property "version", project.version
+              from(sourceSets.main.resources.srcDirs) {
+                  include 'mcmod.info'
+                  expand 'version': project.version
+              }
+          }
+          jar {
+              manifest {
+                  attributes 'FMLCorePlugin': 'onrlox.MutantCoreMod',
+                             'FMLCorePluginContainsFMLMod': 'true',
+                             'MixinConfigs': 'mixins.onrlox_mutant.json'
+              }
+          }
+          EOF
+      - name: Gradle 4.9
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip -O /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-4.9/bin" >> $GITHUB_PATH
+      - name: Setup
+        run: gradle setupDecompWorkspace --refresh-dependencies --no-daemon
+      - name: Build
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onrlox_mutant
+          path: build/libs/*.jar
